@@ -23,6 +23,7 @@
         "road_network_project_delete",
         "road_network_reimport",
         "road_network_import_all",
+        "road_network_kit_materials",
         "road_network_pcg_place",
         "road_network_pcg_layer_delete",
         "road_network_pull",

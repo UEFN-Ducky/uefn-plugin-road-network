@@ -429,6 +429,8 @@ def register(ctx) -> None:
         return folder.split("/WorldGen/Roads")[0] if "/WorldGen/Roads" in folder else ""
 
     def kit_materials(net_id: str = "", street_kit: bool = True) -> dict:
+        if not slug(net_id):
+            return {"ok": False, "error": "Give net_id: the road network whose kit materials to update."}
         root = kit_root()
         if not root:
             return {"ok": False, "error": "Couldn't find the project's WorldGen folder (import the roads first)."}
