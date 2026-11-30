@@ -64,17 +64,21 @@ function buildScene() {
     }
     // a junction is the crossing of its arms (each arm's asphalt from its mouth through the centre, as wide
     // as that road), with a sidewalk corner square between neighbouring arms - not a disc
+    const isSocket = (m) => m === "IC_Socket";
+    const isInterchange = (m) => typeof m === "string" && m.startsWith("IC_") && !isSocket(m);
     const arms = new Map();
     for (const s of actor.segs) {
       if (s[5]) continue;
       for (const [j, m] of [[s[1], s[2]], [s[2], s[1]]]) {
         const jp = pts.get(j), mp = pts.get(m);
-        if (jp && mp && jp[7] && jp[7] !== "SM_Junc_Empty") (arms.get(j) || arms.set(j, []).get(j)).push(mp);
+        if (jp && mp && jp[7] && jp[7] !== "SM_Junc_Empty" && !isSocket(jp[7]) && !isInterchange(jp[7]) && !isInterchange(mp[7])) {
+          (arms.get(j) || arms.set(j, []).get(j)).push(mp);
+        }
       }
     }
     for (const [j, list] of arms) {
       const c = pts.get(j);
-      if ((c[6] || 0) > 8000) continue;  // broken data: drawn as the red disc below
+      if ((c[6] || 0) > 8000 || list.some((m) => (m[6] || 0) > 8000)) continue;  // broken data: drawn as the red disc below
       junctionTris(c, list, !/airport$/.test(aslug), bc);  // the mesh the junction gets, not a stand-in
       legend["Road"] = MAT.asphalt;
       legend["Sidewalk"] = MAT.sidewalk;
@@ -83,24 +87,25 @@ function buildScene() {
     // a mesh per junction was thousands of draw calls, and the click-only ones were drawn at opacity 0 too
     const discs = { shown: [], hidden: [] }, disc = new THREE.Object3D();
     for (const p of actor.pts) {
-      if (!p[7] || p[7] === "SM_Junc_Empty") continue;
+      if (!p[7] || p[7] === "SM_Junc_Empty" || isSocket(p[7])) continue;
       if (joined.has(`${aslug}:${p[0]}`)) continue;  // its merge lane / street mouth is drawn (drawJoins)
       if (g.profiles?.[p[7]]?.plan) {  // a ramp's end piece (gore / flare), as its UEFN mesh is built
         drawPlan(p, g.profiles[p[7]], (key) => bc[key + (dim ? "|dim" : "")] ||= []);
         legend["Ramp end piece"] = MAT.asphalt;
         continue;
       }
-      const drawn = arms.has(p[0]) && (p[6] || 0) <= 8000;  // its crossing is drawn above: the disc only takes clicks
+      const ic = isInterchange(p[7]);
+      const drawn = !ic && arms.has(p[0]) && (p[6] || 0) <= 8000;  // its crossing is drawn above: the disc only takes clicks
       // a node wider than 80 m is broken data: drawn red at a capped size so it never hides the map
-      const giant = (p[6] || 0) > 8000;
-      const r = giant ? 40 : Math.max(6, (p[6] || 600) / 100);
+      const giant = !ic && (p[6] || 0) > 8000;
+      const r = ic ? 22 : giant ? 40 : Math.max(6, (p[6] || 600) / 100);
       if (giant) legend["Broken node (run Check and repair)"] = "red";
       disc.rotation.set(-Math.PI / 2, 0, 0);
       disc.position.copy(toV(p[1], p[2], p[3] + 70));
       disc.scale.setScalar(r);
       disc.updateMatrix();
-      discs[drawn ? "hidden" : "shown"].push([disc.matrix.clone(), col(giant ? "red" : "fg-dim"), p]);
-      legend["Junction"] = "fg-dim";
+      discs[drawn ? "hidden" : "shown"].push([disc.matrix.clone(), col(ic ? "accent" : giant ? "red" : "fg-dim"), p]);
+      legend[ic ? "Interchange model" : "Junction"] = ic ? "accent" : "fg-dim";
     }
     for (const [kind, list] of Object.entries(discs)) {
       if (!list.length) continue;
