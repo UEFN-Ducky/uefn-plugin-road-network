@@ -15,6 +15,24 @@ import { themeColors, unpackTerrain } from "../view/terrain.js";
 // ------------------------------------------------------------------ data
 const currentNet = () => state.nets.find((n) => n.id === state.net);
 const optionsOf = (g) => Object.fromEntries(OPTION_KEYS.map((k) => [k, g[k]]));
+function resolveGroundFrom(ground, cur) {
+  if (ground !== "net" || !cur) return "";
+  return cur.generated ? (cur.generated.ground_from || cur.id) : cur.id;
+}
+function syncGround() {
+  const cur = currentNet();
+  if (!cur && state.gen.ground === "net") {
+    state.gen.ground = "new";
+    ctl.ground?.set("new");
+    savePrefs();
+  }
+  ctl.ground?.setOption?.("net", {
+    disabled: !cur,
+    hint: cur
+      ? `Cities sit on ${cur.name}'s scanned terrain`
+      : "Open a network pulled from UEFN (or a world) first to use its terrain",
+  });
+}
 async function loadNets(autoOpen = true) {
   const out = await rpc("list");
   if (out.ok === false) {
@@ -30,6 +48,7 @@ async function loadNets(autoOpen = true) {
     return b;
   }) : [h("div", { class: "dk-empty" }, h("div", { class: "dk-empty__title" }, "No networks yet"), "Generate a world, or pull roads from UEFN below.")]));
   if (state.net && !currentNet()) state.net = "";
+  syncGround();
   renderWorldPick();
   if (!autoOpen) return;
   if (!state.net && state.nets[0]) openNet(state.nets[0].id);
@@ -56,6 +75,7 @@ async function openNet(id) {
     syncControls();
     syncGenerate();
   }
+  syncGround();
   document.body.dataset.liveView = `${id}:${state.tab}`;
   renderUefnPane();
   await loadGeometry(false);
@@ -185,8 +205,9 @@ async function generate({ terrainOnly = false } = {}) {
   if (!name) { openTab("world"); ctl.name?.input.focus(); return showError("Give the world a name."); }
   // the ground: a network pulled from UEFN, or (regenerating a world that sits on one) the ground it already uses
   const cur = currentNet();
-  const groundFrom = g.ground !== "net" ? "" : !cur ? "" : cur.generated ? (cur.generated.ground_from || cur.id) : cur.id;
+  const groundFrom = resolveGroundFrom(g.ground, cur);
   if (g.ground === "net" && !groundFrom) {
+    syncGround();
     openTab("world");
     return showError("Open a network pulled from UEFN (or a world that sits on one) first: its ground is what the cities sit on.");
   }
@@ -391,8 +412,15 @@ function renderWorldPick() {
 }
 function newWorld() {
   state.net = ""; state.geo = null; state.cities = []; state.layers = []; state.pcg = {}; state.sel = null; state.actor = "";
+  state.cityPick = "";
   state.gen.name = "New world";
+  state.gen.ground = "new";
   if (ctl.name?.input) ctl.name.input.value = state.gen.name;
+  ctl.ground?.set("new");
+  syncGround();
+  syncGenerate();
+  showError("");
+  savePrefs();
   renderLayerList();
   $("actors").replaceChildren(h("div", { class: "rn-hint" }, "Generate the world first."));
   worldDrop?.set?.("");

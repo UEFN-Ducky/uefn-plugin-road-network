@@ -223,7 +223,7 @@ export function choices({ label, options, value, onChange }) {
     const r = h("button", { type: "button", class: "dk-choice rn-choice", role: "radio", "data-value": val },
       h("span", { class: "dk-choice__icon" }, icon(ic || "check", 16)),
       h("span", { class: "dk-choice__text" }, h("span", {}, title), hint ? h("span", { class: "dk-choice__hint" }, hint) : null));  // the app's dk-choice draws the check
-    r.addEventListener("click", () => set(val, true));
+    r.addEventListener("click", () => { if (!r.disabled) set(val, true); });
     el.append(r);
     return r;
   });
@@ -236,18 +236,29 @@ export function choices({ label, options, value, onChange }) {
     });
     if (fire) onChange?.(v);
   }
+  function setOption(val, { disabled, hint } = {}) {
+    const r = rows.find((x) => x.dataset.value === String(val));
+    if (!r) return;
+    if (disabled !== undefined) r.disabled = !!disabled;
+    if (hint !== undefined) {
+      const hEl = r.querySelector(".dk-choice__hint");
+      if (hEl) hEl.textContent = hint;
+    }
+  }
   el.addEventListener("keydown", (e) => {
     const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!k) return;
     e.preventDefault();
-    const i = options.findIndex((o) => String(o[0]) === String(v));
-    const n = options[(i + k + options.length) % options.length][0];
-    set(n, true);
-    rows.find((r) => r.dataset.value === String(n))?.focus();
+    const enabled = rows.filter((r) => !r.disabled);
+    if (!enabled.length) return;
+    const i = enabled.findIndex((r) => r.dataset.value === String(v));
+    const next = enabled[((i < 0 ? 0 : i) + k + enabled.length) % enabled.length];
+    set(next.dataset.value, true);
+    next.focus();
   });
   set(value, false);
   const wrap = label ? h("div", { class: "rn-field" }, h("div", { class: "rn-field__label" }, label), el) : el;
-  return { el: wrap, get value() { return v; }, set: (nv) => set(nv, false) };
+  return { el: wrap, get value() { return v; }, set: (nv) => set(nv, false), setOption };
 }
 
 // ------------------------------------------------------------------ text field (with optional icon button)
