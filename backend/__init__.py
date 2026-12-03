@@ -239,14 +239,20 @@ def register(api) -> None:
         """Who is calling: the signed-in person, or their ducky (a ducky's call is the ducky's, never the person's)."""
         if time.monotonic() - me_cache["at"] > 30:
             try:
-                from frontend.duckyos_account import get_status
+                try:
+                    from backend.plugin_api import get_status
+                except ImportError:  # app older than backend.plugin_api
+                    from frontend.duckyos_account import get_status
                 got = get_status()
                 me_cache.update(name=str(got.get("display_name") or ""), user=str(got.get("user_id") or ""))
             except Exception:  # signed out, or run outside the app: holds still work on this PC
                 pass
             me_cache["at"] = time.monotonic()
         try:
-            from backend.uefn_plugins.scopes import caller
+            try:
+                from backend.plugin_api import caller
+            except ImportError:  # app older than backend.plugin_api
+                from backend.uefn_plugins.scopes import caller
             kind, ducky = caller()
         except Exception:
             kind, ducky = "user", ""
@@ -257,7 +263,10 @@ def register(api) -> None:
     def team_live() -> bool:
         """Is this PC live with teammates on this plugin's team copy right now?"""
         try:
-            from backend.uefn_plugins import live as host_live
+            try:
+                from backend.plugin_api import live as host_live
+            except ImportError:  # app older than backend.plugin_api
+                from backend.uefn_plugins import live as host_live
             return bool(host_live.is_live(pid_))
         except Exception:
             return False
@@ -326,7 +335,10 @@ def register(api) -> None:
 
     def push(event: dict) -> None:
         try:
-            from frontend.ui_web.verse_editor.panel_events import push_agent_event
+            try:
+                from backend.plugin_api import push_agent_event
+            except ImportError:  # app older than backend.plugin_api
+                from frontend.ui_web.verse_editor.panel_events import push_agent_event
             push_agent_event({"type": "road_network_changed", **event})
         except Exception:
             pass
@@ -361,7 +373,10 @@ def register(api) -> None:
         """One call through Ducky's Epic pool, as text or a dict. The pool is Ducky's: always the caller's side."""
         # Same route as Ducky's own Epic callers: the pool keeps the nested arguments intact
         # (api.call_tool's dispatcher drops them for unreal__call_tool).
-        from backend.mcp_plugins.client_pool import get_plugin_pool
+        try:
+            from backend.plugin_api import get_plugin_pool
+        except ImportError:  # app older than backend.plugin_api
+            from backend.mcp_plugins.client_pool import get_plugin_pool
         pool = get_plugin_pool()
         out = pool.run_sync(pool.call_tool("unreal__call_tool", {
             "toolset_name": toolset, "tool_name": tool, "arguments": arguments}), timeout=timeout)
