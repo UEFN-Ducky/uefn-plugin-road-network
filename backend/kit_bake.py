@@ -498,6 +498,18 @@ RECIPE = "collision-cull-2"  # how a tile is built: a change here rebuilds every
 # Nature drawn only this near (m): with no cull distance UEFN drew every tree and bush to the map's edge (GPU bound)
 CULL_M = (("SM_Kit_Tree", 500), ("SM_Kit_Boulder", 350), ("SM_Kit_Rock", 250), ("SM_Kit_Log", 200), ("SM_Kit_Stump", 150),
           ("SM_Kit_Bush", 150), ("SM_Kit_Fern", 80), ("SM_Kit_GrassTuft", 60), ("SM_Kit_Flowers", 60))
+# A world's nature view (road_network_pcg_assets nature_view) draws these this many times farther: what reads
+# as a wooded hill from across a valley. Ground cover stays near: it is most of the instances and too small to see.
+FAR = ("SM_Kit_Tree", "SM_Kit_Boulder", "SM_Kit_Rock")
+VIEW_MAX = 10.0
+
+
+def view_of(assets: dict | None) -> float:
+    """A world's nature view from its pieces record (net.<id>.assets): 1 unless set, 1 to VIEW_MAX."""
+    try:
+        return min(VIEW_MAX, max(1.0, float((assets or {}).get("nature_view") or 1.0)))
+    except (TypeError, ValueError):
+        return 1.0
 
 
 def blocks(mesh: str) -> bool:
@@ -505,19 +517,21 @@ def blocks(mesh: str) -> bool:
     return not any(n in mesh for n in NO_COLLISION)
 
 
-def draw_limits(mesh: str) -> dict:
+def draw_limits(mesh: str, view: float = 1.0) -> dict:
     """ISM descriptor fields that keep a nature mesh cheap: fade out from 80 % of its cull distance to it, and no
-    shadow from ground cover (bushes and smaller). {} for anything else."""
+    shadow from ground cover (bushes and smaller). {} for anything else. view: the world's nature view (FAR)."""
     far = next((m * 100 for n, m in CULL_M if n in mesh), 0)
     if not far:
         return {}
+    if any(n in mesh for n in FAR):
+        far = int(far * view)
     out = {"instanceStartCullDistance": int(far * 0.8), "instanceEndCullDistance": far}
     if not blocks(mesh):
         out["bCastShadow"] = False  # the ISM descriptor's own field name (castShadow is refused)
     return out
 
 
-def tiles(groups: dict) -> dict:
+def tiles(groups: dict, view: float = 1.0) -> dict:
     """{tile key 'tx_ty': {'meshes': {mesh: rows}, 'hash': sha1, 'centre': (x, y)}} - the baked city cut into
     TILE_CM squares by each point's position. An edit to the plan changes only the tiles it touches, so
     pcg_build rebuilds those and leaves the rest of the city (and the roads) alone."""
@@ -532,8 +546,10 @@ def tiles(groups: dict) -> dict:
             t = out.setdefault(f"{pre}{tx}_{ty}", {"meshes": {}, "size": size,
                                                    "centre": ((tx + 0.5) * size, (ty + 0.5) * size)})
             t["meshes"].setdefault(mesh, []).append(r)
-    for t in out.values():
-        t["hash"] = hashlib.sha1((RECIPE + json.dumps(t["meshes"], sort_keys=True)).encode()).hexdigest()
+    for key, t in out.items():
+        # a changed nature view rebuilds the nature tiles (their cull distances); 1 hashes as it always did
+        recipe = RECIPE + (f"view{view:g}" if key.startswith("n") and view != 1.0 else "")
+        t["hash"] = hashlib.sha1((recipe + json.dumps(t["meshes"], sort_keys=True)).encode()).hexdigest()
     return out
 
 

@@ -93,7 +93,7 @@ def register(ctx) -> None:
 
     @tool(intent=PCG_INTENT, listener=False)
     def road_network_pcg_assets(net_id: str = "", asset_set: str = "", interiors: str = "", trees: str = "",
-                                trees_max: int = 0) -> dict:
+                                trees_max: int = 0, nature_view: float = 0.0) -> dict:
         """Which pieces City Builder uses for a world's layers: 'own' (the project's own kit: WorldGen/City,
         WorldGen/Kit, BuildingKit storeys), 'fortnite' (Fortnite's props and buildings) or 'mixed', and whether
         buildings get interiors (interiors 'yes' / 'no': floors, stair cores, furniture seen through windows).
@@ -102,9 +102,11 @@ def register(ctx) -> None:
         kit's instanced trees. trees_max: the most prop trees a world places (6000 unless set): every one is an
         actor in the level's memory budget, so street trees come first and garden trees are thinned to
         what is left. The forest outside the cities always stays instanced kit trees: UEFN refuses Fortnite tree
-        meshes in PCG. Empty arguments read them, with where each role (traffic light, skyscraper, bench...)
-        comes from."""
-        return safe(pcg_assets)(net_id, asset_set, interiors, trees, trees_max)
+        meshes in PCG. nature_view (1 to 10, 1 unless set): how many times farther than usual trees, boulders
+        and rocks are drawn (usual: trees 500 m, boulders 350 m, rocks 250 m; bushes and smaller stay near). More
+        costs frame rate; a change rebuilds the nature tiles on the next road_network_pcg_build. Empty arguments
+        read them, with where each role (traffic light, skyscraper, bench...) comes from."""
+        return safe(pcg_assets)(net_id, asset_set, interiors, trees, trees_max, nature_view)
 
     def door_spots(net_id: str = "") -> dict:
         """Every door leaf the city's doorways need, where the building grammar put each doorway."""
@@ -248,8 +250,8 @@ def register(ctx) -> None:
                            safe(preset_save)(name, net_id, layers, options, note))
     panel_rpc("preset_delete", lambda preset="", confirm=False: safe(preset_delete)(preset, confirm))
     panel_rpc("pcg_plan", lambda net_id="", road_tag="": safe(pcg_plan)(net_id, road_tag))
-    panel_rpc("pcg_assets", lambda net_id="", asset_set="", interiors="", trees="", trees_max=0:
-              safe(pcg_assets)(net_id, asset_set, interiors, trees, trees_max))
+    panel_rpc("pcg_assets", lambda net_id="", asset_set="", interiors="", trees="", trees_max=0, nature_view=0.0:
+              safe(pcg_assets)(net_id, asset_set, interiors, trees, trees_max, nature_view))
     panel_rpc("pcg_preview", lambda net_id="", layer_id="", again=False: safe(panel_preview)(net_id, layer_id, bool(again)))
     panel_rpc("pcg_progress", lambda net_id="": safe(pcg_progress)(net_id))
     panel_rpc("ground_fit", lambda net_id="": safe(ground_fit)(net_id))

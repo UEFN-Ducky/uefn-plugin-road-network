@@ -200,10 +200,12 @@ def register(ctx) -> None:
         """The dict kit_bake.bake fills with a world's prop trees, or None when its trees are the kit's."""
         return {} if trees_of(nid) == "fortnite" else None
 
-    def pcg_assets(net_id: str = "", asset_set: str = "", interiors: str = "", trees: str = "", trees_max: int = 0) -> dict:
+    def pcg_assets(net_id: str = "", asset_set: str = "", interiors: str = "", trees: str = "", trees_max: int = 0,
+                   nature_view: float = 0.0) -> dict:
         """Which pieces a world's layers use: 'own' (the project's kit), 'fortnite' or 'mixed', whether
-        buildings get interiors ('yes' / 'no'), and whether a city's trees are the kit's or Fortnite's own
-        tree props (trees 'kit' / 'fortnite', at most trees_max of them). Empty = read them."""
+        buildings get interiors ('yes' / 'no'), whether a city's trees are the kit's or Fortnite's own
+        tree props (trees 'kit' / 'fortnite', at most trees_max of them), and how many times farther than
+        usual trees and rocks are drawn (nature_view). Empty = read them."""
         nid = slug(net_id)
         doc = data.get(f"net.{nid}") if nid else None
         if not doc:
@@ -217,13 +219,17 @@ def register(ctx) -> None:
         trees_max = int(trees_max or 0)
         if trees_max < 0 or trees_max > 50000:
             return {"ok": False, "error": "trees_max is 1 to 50000 (0 leaves it as it is)."}
+        nature_view = float(nature_view or 0)
+        if nature_view and not 1 <= nature_view <= kit_bake.VIEW_MAX:
+            return {"ok": False, "error": f"nature_view is 1 to {kit_bake.VIEW_MAX:g} (0 leaves it as it is)."}
         was = data.get(f"net.{nid}.assets") or {}
-        if asset_set or interiors or trees or trees_max:
+        if asset_set or interiors or trees or trees_max or nature_view:
             before = data.get(f"net.{nid}.assets")
             new = {"name": f"{doc.get('name', nid)} pieces", "asset_set": asset_set or asset_set_of(nid),
                    "interiors": interiors_of(nid) if not interiors else str(interiors).lower() in ("yes", "true"),
                    "trees": str(trees).lower() if trees else trees_of(nid),
-                   "trees_max": trees_max or int(was.get("trees_max") or 0)}
+                   "trees_max": trees_max or int(was.get("trees_max") or 0),
+                   "nature_view": nature_view or kit_bake.view_of(was)}
             data.put(f"net.{nid}.assets", new)
             record("road_network_pcg_assets", "pcg-assets", nid, before,
                    [{"command": "road_network_pcg_assets", "params": {
@@ -235,6 +241,10 @@ def register(ctx) -> None:
         most = int((data.get(f"net.{nid}.assets") or {}).get("trees_max") or 0) or kit_bake.TREE_PROPS_MAX
         return {"ok": True, "id": nid, "asset_set": cur, "interiors": interiors_of(nid), "trees": trees_of(nid),
                 "trees_max": most,
+                "nature_view": kit_bake.view_of(data.get(f"net.{nid}.assets")),
+                "nature_view_note": "drawn to " + ", ".join(
+                    f"{kit_bake.draw_limits(n, kit_bake.view_of(data.get(f'net.{nid}.assets')))['instanceEndCullDistance'] // 100} m"
+                    f" ({n[7:].lower()}s)" for n in kit_bake.FAR) + "; a change rebuilds the nature tiles on the next build.",
                 "trees_note": "fortnite: a city's trees (streets, parks, gardens) are Fortnite's own tree props, one "
                               "actor each, at most trees_max of them; the forest stays instanced kit trees (UEFN "
                               "refuses Fortnite tree meshes in PCG).",

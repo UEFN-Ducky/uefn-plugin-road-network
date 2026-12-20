@@ -239,7 +239,8 @@ def register(ctx) -> None:
             if got.get("ok"):
                 real = tree_props(nid)
                 groups = kit_bake.bake(got.get("layers") or {}, folder.split("/WorldGen/Roads")[0], interiors_of(nid), real)[0]
-                build, remove, keep = kit_bake.tile_diff(kit_bake.tiles(groups), state.get("tiles") or {}, False)
+                build, remove, keep = kit_bake.tile_diff(
+                    kit_bake.tiles(groups, kit_bake.view_of(data.get(f"net.{nid}.assets"))), state.get("tiles") or {}, False)
                 most = int((data.get(f"net.{nid}.assets") or {}).get("trees_max") or 0)
                 pb, pr, pk = kit_bake.tile_diff(kit_bake.prop_tiles(real or {}, most)[0], state.get("props") or {}, False)
                 tiles = {"build": len(build) + len(pb), "remove": len(remove) + len(pr), "same": len(keep) + len(pk)}
@@ -384,7 +385,8 @@ def register(ctx) -> None:
         groups, baked, missing = kit_bake.bake(got.get("layers") or {}, root, interiors_of(nid), real)
         name = doc.get("name") or nid
         tag = re.sub(r"[^A-Za-z0-9]", "", name)
-        new = kit_bake.tiles(groups)
+        view = kit_bake.view_of(data.get(f"net.{nid}.assets"))
+        new = kit_bake.tiles(groups, view)
         state = data.get(f"net.{nid}.pcg") or {"name": f"{name} / PCG tiles", "tiles": {}}
         # the city's trees as Fortnite props: actors in tiles of their own, diffed like the PCG tiles
         new_props, prop_info = kit_bake.prop_tiles(real or {}, int((data.get(f"net.{nid}.assets") or {}).get("trees_max") or 0))
@@ -576,7 +578,7 @@ def register(ctx) -> None:
                     # collisionEnabled, so players were stopped and cars (physics) drove through buildings
                     desc = {"bodyInstance": {"collisionProfileName": "Custom" if solid_ else "NoCollision",
                                              "collisionEnabled": "QueryAndPhysics" if solid_ else "NoCollision"},
-                            **kit_bake.draw_limits(mesh)}
+                            **kit_bake.draw_limits(mesh, view)}
                     over = ((mats or {}).get("overrides") or {}).get(mesh)
                     if over and any(over):  # textured MIs as overrides: the kit mesh itself is never edited
                         desc["overrideMaterials"] = [m or None for m in over]
