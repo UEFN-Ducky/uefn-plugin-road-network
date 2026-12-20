@@ -26,6 +26,13 @@ P = 'PCGToolset.PCGToolset.'
 
 FORM = {}
 
+def xf(x, y, z, pitch=0.0, yaw=0.0, sx=1.0, sy=1.0, sz=1.0):
+    # a point's transform as PCG's Create Points takes it now: translation, a rotator, scale3D
+    # (location / scale are refused)
+    return {'translation': {'x': x, 'y': y, 'z': z},
+            'rotation': {'pitch': pitch, 'yaw': yaw, 'roll': 0},
+            'scale3D': {'x': sx, 'y': sy, 'z': sz}}
+
 async def t(name, args):
     if 'execute_tool' in globals():  # UEFN from before execute_python: the sandboxed tool script
         r = await execute_tool(name, json.dumps(args))
@@ -64,9 +71,8 @@ async def build(j, placed):
             'jsonParams': json.dumps({'meshSelector': m['selector']})})
         rows = m['rows']
         for c in range(0, len(rows), CHUNK):
-            pts = [{'transform': {'location': {'x': r[0], 'y': r[1], 'z': r[2]},
-                                  'rotation': {'pitch': r[7] if len(r) > 7 else 0, 'yaw': r[3], 'roll': 0},
-                                  'scale': {'x': r[4], 'y': r[5], 'z': r[6]}}} for r in rows[c:c + CHUNK]]
+            pts = [{'transform': xf(r[0], r[1], r[2], r[7] if len(r) > 7 else 0, r[3], r[4], r[5], r[6])}
+                   for r in rows[c:c + CHUNK]]
             made = await t(P + 'AddNode', {
                 'graph': graph, 'nativeNodeType': 'Create Points', 'nodeName': 'Lots%d_%d' % (k, c // CHUNK),
                 'xPositionIdx': 0, 'yPositionIdx': k * 160 + c // CHUNK * 40,
@@ -97,8 +103,7 @@ async def build(j, placed):
                     'collisionProfileName': 'Custom', 'collisionEnabled': 'QueryAndPhysics'}},  # BlockAll is query-only in Fortnite
                 'splineMeshParams': {'forwardAxis': 'X'}})})
         for c, n in enumerate(cs):
-            pts = [{'transform': {'location': {'x': p[0], 'y': p[1], 'z': p[2]}, 'rotation': {'pitch': 0, 'yaw': 0, 'roll': 0},
-                                  'scale': {'x': 1, 'y': 1, 'z': 1}}} for p in n['pts']]
+            pts = [{'transform': xf(p[0], p[1], p[2])} for p in n['pts']]
             made = await t(P + 'AddNode', {
                 'graph': graph, 'nativeNodeType': 'Create Points', 'nodeName': 'Run%d_%d' % (k, c), 'xPositionIdx': 0,
                 'yPositionIdx': y + c * 30, 'jsonParams': json.dumps({'pointsToCreate': pts, 'coordinateSpace': 'World',
@@ -110,9 +115,9 @@ async def build(j, placed):
     await t(P + 'SetGraphDescription', {'graph': graph, 'description': j['description']})
     vol = await t(P + 'SpawnGraphInstance', {
         'graph': graph, 'name': j['label'],
-        'transform': {'location': {'x': j['centre'][0], 'y': j['centre'][1], 'z': 0},
-                      'rotation': {'pitch': 0, 'yaw': 0, 'roll': 0},
-                      'scale': {'x': j['half'] / 100, 'y': j['half'] / 100, 'z': 200}}})
+        'transform': {'translation': {'x': j['centre'][0], 'y': j['centre'][1], 'z': 0},
+                      'rotation': {'pitch': 0, 'yaw': 0, 'roll': 0},  # translation / scale3D, a rotator
+                      'scale3D': {'x': j['half'] / 100, 'y': j['half'] / 100, 'z': 200}}})
     # never regenerate on level load: the instances are saved with the level, rebuilt on demand only
     for prop in ('PCGComponent.GenerationTrigger', 'pCGComponent.generationTrigger'):
         try:
@@ -121,7 +126,24 @@ async def build(j, placed):
             break
         except Exception:
             continue
-    msgs = await t(P + 'ExecuteGraphInstance', {'pCGVolume': vol['actor']})
+    # the volume's PCG component runs the graph (was pCGVolume = the actor)
+    srcs = []
+    for k in ('component', 'pCGComponent', 'pcgComponent'):
+        try:
+            srcs.append(vol[k])
+        except Exception:
+            pass
+    # a PCGVolumeLite's component is 'PCG Component' (PCGComponentLite); older volumes said PCGComponent
+    srcs += [{'refPath': vol['actor']['refPath'] + n} for n in ('.PCG Component', '.PCGComponent')]
+    last = None
+    for s in srcs:
+        try:
+            msgs = await t(P + 'ExecuteGraphInstance', {'executionSource': s})
+            break
+        except Exception as e:
+            last = e
+    else:
+        raise last
     return {'volume': vol['actor']['refPath'], 'messages': [str(x)[:120] for x in (msgs or [])[:3]]}
 
 async def run():

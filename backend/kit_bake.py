@@ -513,7 +513,7 @@ def draw_limits(mesh: str) -> dict:
         return {}
     out = {"instanceStartCullDistance": int(far * 0.8), "instanceEndCullDistance": far}
     if not blocks(mesh):
-        out["castShadow"] = False
+        out["bCastShadow"] = False  # the ISM descriptor's own field name (castShadow is refused)
     return out
 
 
