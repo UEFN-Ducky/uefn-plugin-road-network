@@ -32,7 +32,7 @@ for (const [name, p] of Object.entries(PRESETS))
 for (const k of ui.OPTION_KEYS) if (k !== "interchange_models") assert.ok(k in ui.GEN_DEFAULTS, `${k} has a default`);
 assert.equal(new Set(ui.OPTION_KEYS).size, ui.OPTION_KEYS.length, "OPTION_KEYS has no repeats");
 const ENGINE = ["preset", "mountain_m", "mountain_cover", "mountain_intensity", "flatland", "hills", "plateaus", "coast", "coast_side_deg",
-  "erosion", "rivers", "lakes", "temp_c", "rain", "snowline_m"];
+  "land_size", "land_share", "island_count", "erosion", "rivers", "lakes", "temp_c", "rain", "snowline_m"];
 for (const k of ENGINE) assert.ok(ui.OPTION_KEYS.includes(k) && k in ui.GEN_DEFAULTS, `${k} is sent`);
 assert.ok(ui.GEN_DEFAULTS.preset in PRESETS, "default preset exists");
 

@@ -147,6 +147,63 @@ def test_island_size_grows_the_land():
     print({k: round(v, 2) for k, v in got.items()})
 
 
+def _land_share(maps):
+    return sum(v >= 0.5 for v in maps['land']) / len(maps['land'])
+
+
+def _islands(g, maps, least=6):
+    """Sizes (cells) of the separate pieces of land with at least `least` cells, biggest first."""
+    n, land, seen, out = g.n, maps['land'], set(), []
+    for k0 in range(n * n):
+        if land[k0] < 0.5 or k0 in seen:
+            continue
+        seen.add(k0)
+        todo, size = [k0], 0
+        while todo:
+            k = todo.pop()
+            size += 1
+            i, j = k % n, k // n
+            for q in ((k - 1) if i else -1, (k + 1) if i < n - 1 else -1, (k - n) if j else -1, (k + n) if j < n - 1 else -1):
+                if q >= 0 and land[q] >= 0.5 and q not in seen:
+                    seen.add(q)
+                    todo.append(q)
+        if size >= least:
+            out.append(size)
+    return sorted(out, reverse=True)
+
+
+def test_land_share_sets_land_to_water():
+    # Land to water: the map is that much land in every coast mode; 0 leaves the coast as it was
+    for mode in ('one', 'two', 'island', 'archipelago'):
+        for want in (0.2, 0.45, 0.7):
+            g, _, maps = _world(n=64, coast=mode, land_share=want)
+            assert abs(_land_share(maps) - want) <= 0.02, (mode, want, _land_share(maps))
+            assert min(maps['coast_dist']) < 0 < max(maps['coast_dist'])
+            if mode == 'island':
+                edge = [maps['land'][g.idx(i, j)] for j in range(g.n) for i in range(g.n) if min(i, j, g.n - 1 - i, g.n - 1 - j) == 0]
+                assert max(edge) < 0.5, want
+    for mode in ('one', 'island', 'archipelago'):
+        a, b = _world(n=64, coast=mode)[2], _world(n=64, coast=mode, land_share=0.0, island_count=0)[2]
+        assert a['land'] == b['land'], mode
+    assert min(_world(n=64, coast='none', land_share=0.3)[2]['land']) == 1.0  # no sea to move
+
+
+def test_island_count_makes_that_many_islands():
+    # Number of islands: Sea = Islands only; they share the land and keep off the map's edge
+    for seed in (7, 21, 99):
+        for count in (1, 2, 4, 7):
+            g, _, maps = _world(n=96, coast='archipelago', island_count=count, land_share=0.25, seed=seed)
+            isl = _islands(g, maps)
+            assert abs(len(isl) - count) <= max(1, count // 3), (seed, count, isl)
+            assert abs(_land_share(maps) - 0.25) <= 0.02, (seed, count)
+            edge = [maps['land'][g.idx(i, j)] for j in range(g.n) for i in range(g.n) if min(i, j, g.n - 1 - i, g.n - 1 - j) == 0]
+            assert max(edge) < 0.5, (seed, count)
+    g, _, maps = _world(n=96, coast='archipelago', island_count=5)  # Land on automatic: 35 % of the map
+    assert abs(_land_share(maps) - 0.35) <= 0.02
+    a, b = _world(n=64, coast='island')[2], _world(n=64, coast='island', island_count=5)[2]
+    assert a['land'] == b['land']  # one island stays one island
+
+
 def test_coast_modes():
     g, _, maps = _world(n=64, coast='none')
     assert min(maps['land']) == 1.0 and min(maps['coast_dist']) > 1e6
