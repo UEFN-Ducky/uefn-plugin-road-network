@@ -2,7 +2,7 @@
 
 Why: a tile is a graph, a spawner and point nodes per mesh, their wires, a volume and a generate. Sent one
 call at a time that was a round-trip each (13 s a tile, half an hour for 130 tiles). The script runs the same
-Epic tools inside UEFN (ProgrammaticToolset), so a batch costs one round-trip. Batches stay small on
+Epic tools inside UEFN (execute_python, see run), so a batch costs one round-trip. Batches stay small on
 purpose: UEFN frees what a call used only when the call ends, and one call for a whole city took it past
 100 GB. The caller meters every batch and lets UEFN settle between them.
 """
@@ -24,9 +24,27 @@ JOBS = json.loads(__JOBS__)
 CHUNK = __CHUNK__
 P = 'PCGToolset.PCGToolset.'
 
+FORM = {}
+
 async def t(name, args):
-    r = await execute_tool(name, json.dumps(args))
-    return r.get('returnValue') if hasattr(r, 'get') else r
+    if 'execute_tool' in globals():  # UEFN from before execute_python: the sandboxed tool script
+        r = await execute_tool(name, json.dumps(args))
+        return r.get('returnValue') if hasattr(r, 'get') else r
+    # execute_python: call_tool takes keyword arguments and returns the value itself. Which spelling of the
+    # name it knows (with or without its toolset) is learnt on the first call, a read (FindActors).
+    short = name.rsplit('.', 1)[1]
+    if 'short' in FORM:
+        return await call_tool(short if FORM['short'] else name, **args)
+    try:
+        r = await call_tool(name, **args)
+        FORM['short'] = False
+    except Exception as first:
+        try:
+            r = await call_tool(short, **args)
+        except Exception:
+            raise first
+        FORM['short'] = True
+    return r
 
 async def build(j, placed):
     # the tile's old volume(s), found by label in the level as it is now: a stored actor path goes stale when
@@ -159,6 +177,38 @@ def with_retry(jobs: list, failed: dict, between=None):
 def script(jobs: list) -> str:
     """The editor script that builds these tiles. The jobs travel as one JSON string literal."""
     return _SCRIPT.replace("__JOBS__", repr(json.dumps(jobs, separators=(",", ":")))).replace("__CHUNK__", str(CHUNK))
+
+
+# Epic's tool that runs the script, newest first: (toolset, tool, what the script ends with). execute_python
+# returns the script's last expression; the older sandboxed tool called run() itself and is gone from newer UEFN.
+_RUNNERS = (
+    ("editor_toolset.toolsets.python_scripting.PythonScriptingTools", "execute_python", "\nawait run()\n"),
+    ("editor_toolset.toolsets.programmatic.ProgrammaticToolset", "execute_tool_script", ""),
+)
+_runner = [0]  # the one this UEFN has, found on the first batch
+
+
+def run(epic, jobs: list, timeout: float = 900) -> dict:
+    """Build these tiles in UEFN in one editor call: {tile key: its result} for every tile the script reached.
+    epic(toolset, tool, arguments, timeout=) is the plugin's Epic call."""
+    while True:
+        toolset, tool, tail = _RUNNERS[_runner[0]]
+        try:
+            out = epic(toolset, tool, {"script": {"language": "Python", "content": script(jobs) + tail}}, timeout=timeout)
+            break
+        except Exception as e:
+            said = str(e).split("Closest")[0]  # "Toolset '<name>' not found. Closest: ..."
+            missing = "not found" in said and toolset.rsplit(".", 1)[1] in said
+            if not missing or _runner[0] + 1 >= len(_RUNNERS):
+                raise
+            _runner[0] += 1
+    res = out["returnValue"] if isinstance(out, dict) and "returnValue" in out else out
+    if isinstance(res, str):
+        try:
+            res = json.loads(res)
+        except ValueError:
+            raise ValueError(res[:300]) from None
+    return res if isinstance(res, dict) else {}
 
 
 def _demo() -> None:

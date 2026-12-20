@@ -318,10 +318,7 @@ def register(ctx) -> None:
         try:
             for batch in pcg_batch.batches([job(k) for k in remove + build], max_tiles=6):
                 base = uefn_memory.uefn_gb()
-                out = epic("editor_toolset.toolsets.programmatic.ProgrammaticToolset", "execute_tool_script",
-                           {"script": {"language": "Python", "content": pcg_batch.script(batch)}}, timeout=900)
-                res = out.get("returnValue") if isinstance(out, dict) else out
-                res = json.loads(res) if isinstance(res, str) else (res or {})
+                res = pcg_batch.run(epic, batch)
                 for j_ in batch:
                     r = res.get(j_["key"])
                     if r is None:
@@ -605,10 +602,7 @@ def register(ctx) -> None:
                         return {"ok": False, "error": f"Stopped after {len(done)} of {len(build)} tiles.", "built": done,
                                 "note": "Build again: finished tiles are kept and skipped."}
                     base = uefn_memory.uefn_gb()
-                    out = epic("editor_toolset.toolsets.programmatic.ProgrammaticToolset", "execute_tool_script",
-                               {"script": {"language": "Python", "content": pcg_batch.script(batch)}}, timeout=900)
-                    res = out.get("returnValue") if isinstance(out, dict) else out
-                    res = json.loads(res) if isinstance(res, str) else (res or {})
+                    res = pcg_batch.run(epic, batch)
                     for j in batch:
                         r = res.get(j["key"])
                         if r is None:  # the script stopped before this tile: it stays as it was, tried again
