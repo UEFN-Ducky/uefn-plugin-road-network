@@ -739,7 +739,8 @@ def _carry_sessions() -> None:
     threading.Thread.start = carried_start
 
 
-def _quit(args: dict, code: int = 0) -> None:
+def _unlist(args: dict) -> None:
+    """No caller finds this worker any more."""
     try:
         with open(args["keyfile"], encoding="utf-8") as fh:
             mine = json.load(fh).get("pid") == os.getpid()
@@ -747,6 +748,10 @@ def _quit(args: dict, code: int = 0) -> None:
             os.remove(args["keyfile"])
     except (OSError, ValueError):
         pass
+
+
+def _quit(args: dict, code: int = 0) -> None:
+    _unlist(args)
     os._exit(code)
 
 
@@ -764,6 +769,7 @@ def _one(conn, api: WorkerApi, state: _State, args: dict, limit_mb: float) -> No
         conn.close()
         return
     if msg[0] == "stop":
+        _unlist(args)  # before the answer: a call right after Stop reached the worker as it closed (Dec 24 2026)
         try:
             conn.send(("ok", None))
         except (EOFError, OSError):
